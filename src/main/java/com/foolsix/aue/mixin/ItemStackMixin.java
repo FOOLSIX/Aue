@@ -11,10 +11,6 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-import java.util.Map;
-
-import static com.foolsix.aue.enchantment.ModEnchantments.UNBREAKABLE;
-
 @Mixin(ItemStack.class)
 public abstract class ItemStackMixin {
 
@@ -36,6 +32,6 @@ public abstract class ItemStackMixin {
     @Unique
     private static boolean aue$hasUnbreakable(ItemStack stack) {
         ItemEnchantments enchantments = stack.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
-        return enchantments.entrySet().stream().map(Map.Entry::getKey).map(Holder::getKey).anyMatch(UNBREAKABLE::equals);
+        return enchantments.keySet().stream().map(Holder::getRegisteredName).anyMatch("aue:unbreakable"::equals);
     }
 }
