@@ -8,8 +8,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.Map;
 
@@ -17,13 +17,12 @@ import static com.foolsix.aue.enchantment.ModEnchantments.UNBREAKABLE;
 
 @Mixin(ItemStack.class)
 public abstract class ItemStackMixin {
-    @Redirect(method = "hurtAndBreak(ILnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/entity/LivingEntity;Ljava/util/function/Consumer;)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/ItemStack;isDamageableItem()Z"))
-    private boolean rejudge(ItemStack instance) {
-        if (aue$hasUnbreakable(instance)) {
-            instance.setDamageValue(0);
-            return false;
+
+    @Inject(method = "isDamageableItem()Z", at = @At("HEAD"), cancellable = true)
+    private void aue$preventDamageability(CallbackInfoReturnable<Boolean> cir) {
+        if (aue$hasUnbreakable((ItemStack) (Object) this)) {
+            cir.setReturnValue(false);
         }
-        return instance.isDamageableItem();
     }
 
     @Inject(method = "setDamageValue(I)V", at = @At("HEAD"), cancellable = true)
