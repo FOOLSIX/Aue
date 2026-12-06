@@ -97,6 +97,11 @@ sourceSets.main.resources {
     exclude '.cache/**'
 }
 
+// Keep datagen available to development runs without shipping its event listeners.
+tasks.named('jar', Jar).configure {
+    exclude 'com/foolsix/aue/datagen/**'
+}
+
 
 dependencies {
     // Example mod dependency with JEI
