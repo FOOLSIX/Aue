@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import uuid
 import zipfile
 
 
@@ -43,11 +44,30 @@ def detect_version_change(root, event):
             "previous_version": previous, "version": current}
 
 
+def read_support_versions(properties):
+    versions = [version.strip() for version in properties["support_version"].split(",")]
+    if any(not re.fullmatch(r"\d+(?:\.\d+){1,2}", version) for version in versions):
+        raise ValueError("support_version must list comma-separated release versions such as 1.21.1,26.1.2")
+    if len(set(versions)) != len(versions):
+        raise ValueError("support_version must not contain duplicate versions")
+    return versions
+
+
+def write_github_outputs(output, metadata):
+    for key, value in metadata.items():
+        if "\n" in value or "\r" in value:
+            delimiter = "AUE_" + uuid.uuid4().hex
+            output.write(f"{key}<<{delimiter}\n{value}\n{delimiter}\n")
+        else:
+            output.write(f"{key}={value}\n")
+
+
 def prepare(root, tag=None, release_type="release"):
     properties = read_properties((root / "gradle.properties").read_text(encoding="utf-8"))
 
     version = properties["mod_version"]
     mod_id = properties["mod_id"]
+    support_versions = read_support_versions(properties)
     if not re.fullmatch(r"\d+(?:\.\d+)+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?", version):
         raise ValueError("mod_version must be a version such as 1.1 or 1.2-beta.1")
     if not re.fullmatch(r"[a-z][a-z0-9_]{1,63}", mod_id):
@@ -74,8 +94,9 @@ def prepare(root, tag=None, release_type="release"):
         "tag": expected_tag,
         "mod_id": mod_id,
         "minecraft_version": properties["minecraft_version"],
+        "support_version": "\n".join(support_versions),
         "release_type": release_type,
-        "display_name": f"{properties['mod_name']} {version} (NeoForge {properties['minecraft_version']})",
+        "display_name": f"{properties['mod_name']} {version} (NeoForge)",
         "artifact": f"build/libs/{mod_id}-{version}.jar",
         "changelog": "build/release/changelog.md",
     }
@@ -145,8 +166,7 @@ def main():
             verify_jar(root, metadata)
         if os.environ.get("GITHUB_OUTPUT"):
             with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-                for key, value in metadata.items():
-                    output.write(f"{key}={value}\n")
+                write_github_outputs(output, metadata)
         print(json.dumps(metadata, ensure_ascii=False, indent=2))
     except (ValueError, KeyError, OSError, subprocess.CalledProcessError, zipfile.BadZipFile) as error:
         print(f"Release validation failed: {error}", file=sys.stderr)

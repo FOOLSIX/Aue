@@ -1,4 +1,5 @@
 import importlib.util
+import io
 import json
 from pathlib import Path
 import subprocess
@@ -19,7 +20,8 @@ class ReleaseMetadataTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         (self.root / "gradle.properties").write_text(
             "mod_id=example_mod\nmod_name=Example Mod\n"
-            "mod_version=1.1\nminecraft_version=1.21.1\n", encoding="utf-8")
+            "mod_version=1.1\nminecraft_version=1.21.1\n"
+            "minecraft_version_range=[1.21.1,)\nsupport_version=1.21.1,26.1.2\n", encoding="utf-8")
         (self.root / "changelog.md").write_text(
             "# 1.1\n\n## English\n\n- Updated content.\n\n## 中文\n\n- 更新内容。\n"
             "\n# 1.0\n\n- Previous release.\n", encoding="utf-8")
@@ -31,6 +33,50 @@ class ReleaseMetadataTests(unittest.TestCase):
         self.assertIn("更新内容", changelog)
         self.assertNotIn("Previous release", changelog)
         self.assertEqual(metadata["artifact"], "build/libs/example_mod-1.1.jar")
+
+    def test_publishes_explicit_versions_independently_of_build_version(self):
+        metadata = release.prepare(self.root)
+        self.assertEqual(metadata["minecraft_version"], "1.21.1")
+        self.assertEqual(metadata["support_version"], "1.21.1\n26.1.2")
+        self.assertEqual(metadata["display_name"], "Example Mod 1.1 (NeoForge)")
+
+    def test_loading_range_does_not_change_publish_versions(self):
+        properties = self.root / "gradle.properties"
+        properties.write_text(properties.read_text(encoding="utf-8").replace(
+            "[1.21.1,)", "[1.21.1,26.1.2]"), encoding="utf-8")
+        self.assertEqual(release.prepare(self.root)["support_version"], "1.21.1\n26.1.2")
+
+    def test_rejects_invalid_support_version_lists(self):
+        invalid = ("", " ", ",", "1.21.1,", ",1.21.1", "1.21.1,,26.1.2",
+                   "1.21.1\n26.1.2", "[1.21.1,)", "1.21.1,1.21.1", "1.21.1, 1.21.1",
+                   "1.21.1 26.1.2", '["1.21.1"]')
+        for versions in invalid:
+            with self.subTest(versions=versions):
+                with self.assertRaises(ValueError):
+                    release.read_support_versions({"support_version": versions})
+
+    def test_rejects_missing_support_version_property(self):
+        properties = self.root / "gradle.properties"
+        properties.write_text(properties.read_text(encoding="utf-8").replace(
+            "support_version=1.21.1,26.1.2\n", ""), encoding="utf-8")
+        with self.assertRaises(KeyError):
+            release.prepare(self.root)
+
+    def test_accepts_spaces_around_version_separators(self):
+        self.assertEqual(release.read_support_versions({"support_version": "1.21.1, 26.1.2"}),
+                         ["1.21.1", "26.1.2"])
+
+    def test_preserves_explicit_version_order(self):
+        properties = self.root / "gradle.properties"
+        properties.write_text(properties.read_text(encoding="utf-8").replace(
+            "support_version=1.21.1,26.1.2", "support_version=26.1.2,1.21.1"), encoding="utf-8")
+        self.assertEqual(release.prepare(self.root)["support_version"], "26.1.2\n1.21.1")
+
+    def test_writes_multiline_versions_as_one_github_output(self):
+        output = io.StringIO()
+        release.write_github_outputs(output, {"version": "1.1", "support_version": "1.21.1\n26.1.2"})
+        self.assertRegex(output.getvalue(),
+                         r"^version=1\.1\nsupport_version<<(AUE_[0-9a-f]+)\n1\.21\.1\n26\.1\.2\n\1\n$")
 
     def test_rejects_tag_version_mismatch(self):
         for tag in ("v1.0", "1.1", "main", "v1.1\ninvalid"):
@@ -168,6 +214,10 @@ class VersionChangeTests(unittest.TestCase):
 
     def test_other_properties_and_formatting_do_not_trigger_publish(self):
         after = self.commit("# mod_version=9.9\n  mod_version = 1.1  \r\nminecraft_version=1.21.2\n")
+        self.assertEqual(release.detect_version_change(self.root, self.event(after))["publish"], "false")
+
+    def test_support_version_change_does_not_republish_same_mod_version(self):
+        after = self.commit("mod_version=1.1\nsupport_version=1.21.1,26.1.2\n")
         self.assertEqual(release.detect_version_change(self.root, self.event(after))["publish"], "false")
 
     def test_compares_entire_push_instead_of_last_commit(self):

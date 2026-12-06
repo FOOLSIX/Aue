@@ -1,6 +1,12 @@
 # 发布到 CurseForge
 
-发布目标：Another Unbreakable Enchantment，CurseForge 项目 ID 为 `1205604`，Minecraft 1.21.1 / NeoForge，使用 Java 21 构建。
+发布目标：Another Unbreakable Enchantment，CurseForge 项目 ID 为 `1205604`，NeoForge。构建使用 `minecraft_version` / `neo_version` 指定的依赖及 Java 21；发布兼容版本读取 `gradle.properties` 中的 `support_version`，用英文逗号分隔：
+
+```properties
+support_version=1.21.1,26.1.2
+```
+
+CI 不会逐个运行列表中的版本。只修改 `support_version` 会触发版本检查，但 `mod_version` 未变时不会重新发布，也不会更改已经上传的文件；需要手动补发或在 CurseForge 中修改已有文件的兼容版本。
 
 首次设置：在 [CurseForge 作者后台](https://authors.curseforge.com/)创建 API Token，保存到仓库 **Settings → Secrets and variables → Actions → New repository secret**，名称为 `CURSEFORGE_TOKEN`。
 
