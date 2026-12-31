@@ -1,3 +1,15 @@
+# 1.3.1
+
+## English
+
+- Removed unused configuration code.
+- Added support for Minecraft 26.3.
+
+## 中文
+
+- 删除无用配置项及相关代码。
+- 支持 Minecraft 26.3。
+
 # 1.3
 
 ## English
